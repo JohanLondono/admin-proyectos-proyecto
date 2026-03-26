@@ -10,6 +10,7 @@ Ejecución:
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,6 +35,76 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger("docuverse")
+
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".html"}
+
+
+def _auto_ingest_downloaded_documents(ingestion_pipeline, vector_store) -> None:
+    """Ingesta documentos descargados al iniciar la API."""
+    if not settings.AUTO_INGEST_ON_STARTUP:
+        logger.info("Auto-ingesta deshabilitada por configuración.")
+        return
+
+    configured_dir = Path(settings.AUTO_INGEST_DIR)
+    fallback_dir = Path("./admin-proyectos-proyecto/downloads").resolve()
+
+    ingest_dirs: list[Path] = []
+    for d in [configured_dir, fallback_dir]:
+        if d.exists() and d.is_dir() and d not in ingest_dirs:
+            ingest_dirs.append(d)
+
+    if not ingest_dirs:
+        logger.info("Auto-ingesta: no se encontró carpeta de descargas.")
+        return
+
+    indexed_filenames = {d["filename"] for d in vector_store.get_documents()}
+
+    files_to_ingest: list[Path] = []
+    for base_dir in ingest_dirs:
+        files_to_ingest.extend(
+            sorted(
+                p for p in base_dir.rglob("*")
+                if p.is_file() and p.suffix.lower() in ALLOWED_EXTENSIONS
+            )
+        )
+
+    if not files_to_ingest:
+        logger.info("Auto-ingesta: no hay archivos compatibles en descargas.")
+        return
+
+    logger.info(
+        f"Auto-ingesta: {len(files_to_ingest)} archivos detectados en "
+        f"{', '.join(str(d) for d in ingest_dirs)}"
+    )
+
+    ingested = 0
+    skipped = 0
+    failed = 0
+
+    for file_path in files_to_ingest:
+        filename = file_path.name
+        if filename in indexed_filenames:
+            skipped += 1
+            continue
+
+        try:
+            result = ingestion_pipeline.ingest(file_path)
+            status = result.get("status", "error")
+            if status == "success":
+                ingested += 1
+                indexed_filenames.add(filename)
+            elif status == "skipped":
+                skipped += 1
+            else:
+                failed += 1
+        except Exception as e:
+            failed += 1
+            logger.warning(f"Auto-ingesta falló para '{filename}': {e}")
+
+    logger.info(
+        f"Auto-ingesta completada → nuevos: {ingested}, "
+        f"omitidos: {skipped}, fallidos: {failed}"
+    )
 
 
 # ── Lifespan (startup/shutdown) ─────────────────────────────────
@@ -68,7 +139,10 @@ async def lifespan(app: FastAPI):
         embedding_service, vector_store, bm25_searcher,
     )
 
-    # 4. Conectar servicios a las rutas
+    # 4. Auto-ingestar documentos descargados (si existen)
+    _auto_ingest_downloaded_documents(ingestion_pipeline, vector_store)
+
+    # 5. Conectar servicios a las rutas
     init_routes(ingestion_pipeline, search_service, rag_service, vector_store)
 
     logger.info("╔══════════════════════════════════════╗")

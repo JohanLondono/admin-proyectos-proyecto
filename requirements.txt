@@ -1,6 +1,8 @@
 # DocuVerse — Dependencies
 # Install: pip install -r requirements.txt
 
+
+
 # === Core Framework ===
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
@@ -32,6 +34,7 @@ tiktoken==0.8.0
 streamlit==1.41.1
 requests==2.32.3
 
-# === Frontend ===
-streamlit==1.41.1
-requests==2.32.3
+
+
+# === Playwright ===
+playwright==1.54.0

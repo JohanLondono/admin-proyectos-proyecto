@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 8000
 
+    # --- Auto-ingesta al arranque ---
+    AUTO_INGEST_ON_STARTUP: bool = True
+    AUTO_INGEST_DIR: str = str(PROJECT_ROOT / "admin-proyectos-proyecto" / "downloads")
+
     model_config = {
         "env_file": str(PROJECT_ROOT / ".env"),
         "env_file_encoding": "utf-8",
