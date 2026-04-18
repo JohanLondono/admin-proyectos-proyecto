@@ -14,7 +14,7 @@ import requests
 # ── Configuración ───────────────────────────────────────────────
 
 API_URL = "http://localhost:8000/api"
-REQUEST_TIMEOUT = 120  # segundos
+REQUEST_TIMEOUT = 500  # segundos
 
 
 # ── Helpers ─────────────────────────────────────────────────────
@@ -105,6 +105,33 @@ def main():
         elif not docs:
             st.info("No hay documentos indexados todavía.")
         else:
+            if st.button("🧹 Eliminar todos", type="secondary"):
+                deleted_docs = 0
+                failed_docs = []
+
+                with st.spinner("Eliminando todos los documentos indexados…"):
+                    for doc in docs:
+                        try:
+                            response = requests.delete(
+                                f"{API_URL}/documents/{doc['filename']}",
+                                timeout=10,
+                            )
+                            if response.status_code == 200:
+                                deleted_docs += 1
+                            else:
+                                failed_docs.append(doc["filename"])
+                        except Exception:
+                            failed_docs.append(doc["filename"])
+
+                if deleted_docs:
+                    st.success(f"✅ Se eliminaron {deleted_docs} documento(s).")
+                if failed_docs:
+                    st.error(
+                        "❌ No se pudieron eliminar: "
+                        + ", ".join(failed_docs)
+                    )
+                st.rerun()
+
             for doc in docs:
                 col1, col2 = st.columns([4, 1])
                 with col1:
